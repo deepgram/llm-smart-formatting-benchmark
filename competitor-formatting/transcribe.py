@@ -7,13 +7,20 @@ output to responses/<provider>.csv with columns:
 Resumable — re-running skips rows already present in the provider's CSV.
 
 Providers:
-  - deepgram     (baseline; needs DEEPGRAM_API_KEY)         nova-3 + smart_format
-  - elevenlabs   (needs ELEVENLABS_API_KEY)                  scribe_v1
-  - openai       (needs OPENAI_API_KEY)                      gpt-4o-transcribe
+  - deepgram      (baseline; needs DEEPGRAM_API_KEY)        nova-3 + smart_format
+  - elevenlabs    (needs ELEVENLABS_API_KEY)                 scribe_v1
+  - elevenlabs_v2 (needs ELEVENLABS_API_KEY)                 scribe_v2
+  - openai        (needs OPENAI_API_KEY)                     gpt-4o-transcribe
   - azure        (needs AZURE_SPEECH_KEY [+ AZURE_SPEECH_REGION, default eastus])
                                                              fast transcription api
   - google       (needs GOOGLE_API_KEY)                      cloud speech v1
   - soniox       (needs SONIOX_API_KEY)                      stt-async-preview
+  - assemblyai   (needs ASSEMBLY_API_KEY)                    universal-3-pro
+  - cartesia     (needs CARTESIA_API_KEY)                    ink-whisper
+  - speechmatics (needs SPEECHMATICS_API_KEY)                 enhanced
+  - gladia       (needs GLADIA_API_KEY)                       v2 pre-recorded
+  - revai        (needs REV_AI_API_KEY)                       machine
+  - inworld      (needs INWORLD_API_KEY)                      inworld-stt-1
 
 Usage:
     uv run python competitor-formatting/transcribe.py --providers deepgram
@@ -65,12 +72,12 @@ def transcribe_deepgram(audio: bytes) -> tuple[str, str | None]:
         return "", f"parse: {e}; body={str(j)[:200]}"
 
 
-def transcribe_elevenlabs(audio: bytes) -> tuple[str, str | None]:
+def _transcribe_elevenlabs(audio: bytes, model_id: str) -> tuple[str, str | None]:
     key = os.environ["ELEVENLABS_API_KEY"]
     r = httpx.post(
         "https://api.elevenlabs.io/v1/speech-to-text",
         headers={"xi-api-key": key},
-        data={"model_id": "scribe_v1"},
+        data={"model_id": model_id},
         files={"file": ("audio.mp3", audio, "audio/mpeg")},
         timeout=120.0,
     )
@@ -79,6 +86,14 @@ def transcribe_elevenlabs(audio: bytes) -> tuple[str, str | None]:
     j = r.json()
     txt = j.get("text") or ""
     return txt, None if txt else "empty"
+
+
+def transcribe_elevenlabs(audio: bytes) -> tuple[str, str | None]:
+    return _transcribe_elevenlabs(audio, "scribe_v1")
+
+
+def transcribe_elevenlabs_v2(audio: bytes) -> tuple[str, str | None]:
+    return _transcribe_elevenlabs(audio, "scribe_v2")
 
 
 def transcribe_openai(audio: bytes) -> tuple[str, str | None]:
@@ -155,6 +170,274 @@ def transcribe_google(audio: bytes) -> tuple[str, str | None]:
     return " ".join(p.strip() for p in parts if p).strip(), None
 
 
+def transcribe_inworld(audio: bytes) -> tuple[str, str | None]:
+    key = os.environ["INWORLD_API_KEY"]
+    body = {
+        "transcribeConfig": {
+            "modelId": "inworld/inworld-stt-1",
+            "audioEncoding": "MP3",
+            "language": "en-US",
+        },
+        "audioData": {"content": base64.b64encode(audio).decode("ascii")},
+    }
+    r = httpx.post(
+        "https://api.inworld.ai/stt/v1/transcribe",
+        headers={"Authorization": f"Basic {key}", "Content-Type": "application/json"},
+        json=body,
+        timeout=120.0,
+    )
+    if r.status_code != 200:
+        return "", f"http_{r.status_code}: {r.text[:200]}"
+    j = r.json()
+    txt = ((j.get("transcription") or {}).get("transcript") or "").strip()
+    return txt, None if txt else "empty"
+
+
+def transcribe_revai(audio: bytes) -> tuple[str, str | None]:
+    key = os.environ["REV_AI_API_KEY"]
+    auth = {"Authorization": f"Bearer {key}"}
+
+    # 1. Submit job (multipart with media + JSON options)
+    options = json.dumps({"transcriber": "machine", "language": "en"})
+    r = httpx.post(
+        "https://api.rev.ai/speechtotext/v1/jobs",
+        headers=auth,
+        files={
+            "media": ("audio.mp3", audio, "audio/mpeg"),
+            "options": (None, options, "application/json"),
+        },
+        timeout=60.0,
+    )
+    if r.status_code not in (200, 201):
+        return "", f"create_http_{r.status_code}: {r.text[:200]}"
+    jid = r.json().get("id")
+    if not jid:
+        return "", f"create: no id; body={r.text[:200]}"
+
+    # 2. Poll
+    deadline = time.time() + 180.0
+    while time.time() < deadline:
+        time.sleep(2.0)
+        r = httpx.get(
+            f"https://api.rev.ai/speechtotext/v1/jobs/{jid}",
+            headers=auth,
+            timeout=30.0,
+        )
+        if r.status_code != 200:
+            return "", f"poll_http_{r.status_code}: {r.text[:200]}"
+        status = r.json().get("status")
+        if status == "transcribed":
+            break
+        if status == "failed":
+            return "", f"transcription_failed: {r.text[:200]}"
+    else:
+        return "", "revai_timeout"
+
+    # 3. Fetch transcript (JSON, then concat element values)
+    r = httpx.get(
+        f"https://api.rev.ai/speechtotext/v1/jobs/{jid}/transcript",
+        headers={**auth, "Accept": "application/vnd.rev.transcript.v1.0+json"},
+        timeout=30.0,
+    )
+    if r.status_code != 200:
+        return "", f"transcript_http_{r.status_code}: {r.text[:200]}"
+    parts: list[str] = []
+    for m in r.json().get("monologues", []):
+        for e in m.get("elements", []):
+            v = e.get("value", "")
+            if v == "<silence>":
+                continue
+            parts.append(v)
+    txt = "".join(parts).strip()
+    return txt, None if txt else "empty"
+
+
+def transcribe_gladia(audio: bytes) -> tuple[str, str | None]:
+    key = os.environ["GLADIA_API_KEY"]
+    auth = {"x-gladia-key": key}
+
+    # 1. Upload audio
+    r = httpx.post(
+        "https://api.gladia.io/v2/upload",
+        headers=auth,
+        files={"audio": ("audio.mp3", audio, "audio/mpeg")},
+        timeout=60.0,
+    )
+    if r.status_code not in (200, 201):
+        return "", f"upload_http_{r.status_code}: {r.text[:200]}"
+    audio_url = r.json().get("audio_url")
+    if not audio_url:
+        return "", f"upload: no url; body={r.text[:200]}"
+
+    # 2. Init transcription
+    r = httpx.post(
+        "https://api.gladia.io/v2/pre-recorded",
+        headers={**auth, "Content-Type": "application/json"},
+        json={"audio_url": audio_url, "punctuation_enhanced": True},
+        timeout=60.0,
+    )
+    if r.status_code not in (200, 201):
+        return "", f"create_http_{r.status_code}: {r.text[:200]}"
+    tid = r.json().get("id")
+    if not tid:
+        return "", f"create: no id; body={r.text[:200]}"
+
+    # 3. Poll
+    deadline = time.time() + 120.0
+    while time.time() < deadline:
+        time.sleep(1.5)
+        r = httpx.get(
+            f"https://api.gladia.io/v2/pre-recorded/{tid}",
+            headers=auth,
+            timeout=30.0,
+        )
+        if r.status_code != 200:
+            return "", f"poll_http_{r.status_code}: {r.text[:200]}"
+        j = r.json()
+        status = j.get("status")
+        if status == "done":
+            txt = (((j.get("result") or {}).get("transcription") or {}).get("full_transcript") or "").strip()
+            return txt, None if txt else "empty"
+        if status == "error":
+            return "", f"transcription_failed: {j.get('error_code', '')}: {r.text[:200]}"
+    return "", "gladia_timeout"
+
+
+def transcribe_speechmatics(audio: bytes) -> tuple[str, str | None]:
+    key = os.environ["SPEECHMATICS_API_KEY"]
+    auth = {"Authorization": f"Bearer {key}"}
+    config = json.dumps({
+        "type": "transcription",
+        "transcription_config": {
+            "language": "en",
+            "operating_point": "enhanced",
+        },
+    })
+
+    # 1. Create job
+    r = httpx.post(
+        "https://asr.api.speechmatics.com/v2/jobs/",
+        headers=auth,
+        files={
+            "data_file": ("audio.mp3", audio, "audio/mpeg"),
+            "config": (None, config, "application/json"),
+        },
+        timeout=60.0,
+    )
+    if r.status_code not in (200, 201):
+        return "", f"create_http_{r.status_code}: {r.text[:200]}"
+    jid = r.json().get("id")
+    if not jid:
+        return "", f"create: no id; body={r.text[:200]}"
+
+    # 2. Poll
+    deadline = time.time() + 120.0
+    while time.time() < deadline:
+        time.sleep(1.5)
+        r = httpx.get(
+            f"https://asr.api.speechmatics.com/v2/jobs/{jid}",
+            headers=auth,
+            timeout=30.0,
+        )
+        if r.status_code != 200:
+            return "", f"poll_http_{r.status_code}: {r.text[:200]}"
+        status = (r.json().get("job") or {}).get("status")
+        if status == "done":
+            break
+        if status in ("rejected", "deleted", "expired"):
+            return "", f"job_{status}: {r.text[:200]}"
+    else:
+        return "", "speechmatics_timeout"
+
+    # 3. Fetch transcript (plain text)
+    r = httpx.get(
+        f"https://asr.api.speechmatics.com/v2/jobs/{jid}/transcript",
+        headers=auth,
+        params={"format": "txt"},
+        timeout=30.0,
+    )
+    if r.status_code != 200:
+        return "", f"transcript_http_{r.status_code}: {r.text[:200]}"
+    txt = r.text.strip()
+    return txt, None if txt else "empty"
+
+
+def transcribe_cartesia(audio: bytes) -> tuple[str, str | None]:
+    key = os.environ["CARTESIA_API_KEY"]
+    r = httpx.post(
+        "https://api.cartesia.ai/stt",
+        headers={
+            "Cartesia-Version": "2026-03-01",
+            "Authorization": f"Bearer {key}",
+        },
+        files={
+            "file": ("audio.mp3", audio, "audio/mpeg"),
+            "model": (None, "ink-whisper"),
+        },
+        timeout=120.0,
+    )
+    if r.status_code != 200:
+        return "", f"http_{r.status_code}: {r.text[:200]}"
+    j = r.json()
+    txt = (j.get("text") or "").strip()
+    return txt, None if txt else "empty"
+
+
+def transcribe_assemblyai(audio: bytes) -> tuple[str, str | None]:
+    key = os.environ["ASSEMBLY_API_KEY"]
+    headers = {"Authorization": key}
+
+    # 1. Upload audio
+    r = httpx.post(
+        "https://api.assemblyai.com/v2/upload",
+        headers=headers,
+        content=audio,
+        timeout=120.0,
+    )
+    if r.status_code != 200:
+        return "", f"upload_http_{r.status_code}: {r.text[:200]}"
+    upload_url = r.json().get("upload_url")
+    if not upload_url:
+        return "", f"upload: no url; body={r.text[:200]}"
+
+    # 2. Submit transcription
+    r = httpx.post(
+        "https://api.assemblyai.com/v2/transcript",
+        headers={**headers, "Content-Type": "application/json"},
+        json={
+            "audio_url": upload_url,
+            "speech_models": ["universal-3-pro"],
+            "format_text": True,
+            "punctuate": True,
+        },
+        timeout=60.0,
+    )
+    if r.status_code not in (200, 201):
+        return "", f"create_http_{r.status_code}: {r.text[:200]}"
+    tid = r.json().get("id")
+    if not tid:
+        return "", f"create: no id; body={r.text[:200]}"
+
+    # 3. Poll
+    deadline = time.time() + 120.0
+    while time.time() < deadline:
+        time.sleep(1.5)
+        r = httpx.get(
+            f"https://api.assemblyai.com/v2/transcript/{tid}",
+            headers=headers,
+            timeout=30.0,
+        )
+        if r.status_code != 200:
+            return "", f"poll_http_{r.status_code}: {r.text[:200]}"
+        j = r.json()
+        status = j.get("status")
+        if status == "completed":
+            return (j.get("text") or "").strip(), None
+        if status == "error":
+            return "", f"transcription_failed: {j.get('error', '')[:200]}"
+    return "", "assemblyai_timeout"
+
+
 def transcribe_soniox(audio: bytes) -> tuple[str, str | None]:
     key = os.environ["SONIOX_API_KEY"]
     auth = {"Authorization": f"Bearer {key}"}
@@ -217,12 +500,19 @@ def transcribe_soniox(audio: bytes) -> tuple[str, str | None]:
 
 
 PROVIDERS: dict[str, tuple[Callable[[bytes], tuple[str, str | None]], str]] = {
-    "deepgram":   (transcribe_deepgram,   "DEEPGRAM_API_KEY"),
-    "elevenlabs": (transcribe_elevenlabs, "ELEVENLABS_API_KEY"),
-    "openai":     (transcribe_openai,     "OPENAI_API_KEY"),
-    "azure":      (transcribe_azure,      "AZURE_SPEECH_KEY"),
-    "google":     (transcribe_google,     "GOOGLE_API_KEY"),
-    "soniox":     (transcribe_soniox,     "SONIOX_API_KEY"),
+    "deepgram":      (transcribe_deepgram,      "DEEPGRAM_API_KEY"),
+    "elevenlabs":    (transcribe_elevenlabs,    "ELEVENLABS_API_KEY"),
+    "elevenlabs_v2": (transcribe_elevenlabs_v2, "ELEVENLABS_API_KEY"),
+    "openai":        (transcribe_openai,        "OPENAI_API_KEY"),
+    "azure":         (transcribe_azure,         "AZURE_SPEECH_KEY"),
+    "google":        (transcribe_google,        "GOOGLE_API_KEY"),
+    "soniox":        (transcribe_soniox,        "SONIOX_API_KEY"),
+    "assemblyai":    (transcribe_assemblyai,    "ASSEMBLY_API_KEY"),
+    "cartesia":      (transcribe_cartesia,      "CARTESIA_API_KEY"),
+    "speechmatics":  (transcribe_speechmatics,  "SPEECHMATICS_API_KEY"),
+    "gladia":        (transcribe_gladia,        "GLADIA_API_KEY"),
+    "revai":         (transcribe_revai,         "REV_AI_API_KEY"),
+    "inworld":       (transcribe_inworld,       "INWORLD_API_KEY"),
 }
 
 
