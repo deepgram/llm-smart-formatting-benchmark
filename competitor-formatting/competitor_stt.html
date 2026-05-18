@@ -99,7 +99,9 @@ We generated 160 audio clips with Deepgram Aura-2 TTS — 10 clips for each of 1
       <th>Provider</th><th>Model</th>
       <th class="num">Pass</th>
       <th class="num">p50</th>
+      <th class="num">p75</th>
       <th class="num">p90</th>
+      <th class="num">p95</th>
       <th class="num">p99</th>
     </tr>
   </thead>
@@ -107,32 +109,32 @@ We generated 160 audio clips with Deepgram Aura-2 TTS — 10 clips for each of 1
     <tr class="winner">
       <td><strong>Soniox</strong></td><td><span class="pill">stt-async-preview</span></td>
       <td class="num"><strong>50%</strong></td>
-      <td class="num">2,617 ms</td><td class="num">4,349 ms</td><td class="num">4,532 ms</td>
+      <td class="num">2,617 ms</td><td class="num">4,269 ms</td><td class="num">4,349 ms</td><td class="num">4,412 ms</td><td class="num">4,532 ms</td>
     </tr>
     <tr>
       <td>OpenAI</td><td><span class="pill">gpt-4o-transcribe</span></td>
       <td class="num">42%</td>
-      <td class="num">576 ms</td><td class="num">961 ms</td><td class="num">3,026 ms</td>
+      <td class="num">576 ms</td><td class="num">712 ms</td><td class="num">961 ms</td><td class="num">1,405 ms</td><td class="num">3,026 ms</td>
     </tr>
     <tr>
       <td>Azure</td><td><span class="pill">Fast Transcription 2024-11</span></td>
       <td class="num">39%</td>
-      <td class="num">792 ms</td><td class="num">952 ms</td><td class="num">1,165 ms</td>
+      <td class="num">792 ms</td><td class="num">884 ms</td><td class="num">952 ms</td><td class="num">1,037 ms</td><td class="num">1,165 ms</td>
     </tr>
     <tr class="winner">
       <td><strong>Deepgram</strong></td><td><span class="pill">nova-3 + smart_format</span></td>
       <td class="num">34%</td>
-      <td class="num"><strong>150 ms</strong></td><td class="num"><strong>270 ms</strong></td><td class="num">1,133 ms</td>
+      <td class="num"><strong>150 ms</strong></td><td class="num"><strong>190 ms</strong></td><td class="num"><strong>270 ms</strong></td><td class="num">402 ms</td><td class="num">1,133 ms</td>
     </tr>
     <tr>
       <td>ElevenLabs</td><td><span class="pill">scribe_v1</span></td>
       <td class="num">32%</td>
-      <td class="num">545 ms</td><td class="num">832 ms</td><td class="num">1,155 ms</td>
+      <td class="num">545 ms</td><td class="num">660 ms</td><td class="num">832 ms</td><td class="num">937 ms</td><td class="num">1,155 ms</td>
     </tr>
     <tr>
       <td>Google</td><td><span class="pill">Cloud Speech v1</span></td>
       <td class="num">22%</td>
-      <td class="num">723 ms</td><td class="num">1,338 ms</td><td class="num">1,697 ms</td>
+      <td class="num">723 ms</td><td class="num">1,044 ms</td><td class="num">1,338 ms</td><td class="num">1,486 ms</td><td class="num">1,697 ms</td>
     </tr>
   </tbody>
 </table>
