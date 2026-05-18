@@ -1,0 +1,13 @@
+{
+  "model_id": "qwen3-8b-v3",
+  "endpoint_id": "endpoint-04bb3f40-1319-4ebb-9afc-00584bff0d35",
+  "routing_name": "shawndhawan_cce0/Qwen3-8B-smart-fmt-qwen3-8b-v3-ec4f59d1-07f7ed53",
+  "hardware": "1x_nvidia_h100_80gb_sxm",
+  "warmup_s": 5.0,
+  "measure_s": 25.0,
+  "measure_cap": 2000,
+  "max_tokens": 1024,
+  "early_exit_ratio": 5.0,
+  "n_eval_rows": 292,
+  "started_at_utc": "2026-05-15T22:53:42.770016+00:00"
+}

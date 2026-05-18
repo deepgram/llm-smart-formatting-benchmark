@@ -1,0 +1,13 @@
+{
+  "model_id": "gemma-3-270m-v3",
+  "endpoint_id": "endpoint-230b3d11-15be-43a6-a530-d7d3a8fcd74b",
+  "routing_name": "shawndhawan_cce0/gemma-3-270m-it-smart-fmt-gemma-3-270m-v3-a5b5d33b-1e611cc1",
+  "hardware": "4x_nvidia_h100_80gb_sxm",
+  "warmup_s": 10.0,
+  "measure_s": 60.0,
+  "measure_cap": 300,
+  "max_tokens": 1024,
+  "early_exit_ratio": 5.0,
+  "n_eval_rows": 292,
+  "started_at_utc": "2026-05-15T21:48:16.002682+00:00"
+}
