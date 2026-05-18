@@ -1,10 +1,10 @@
 {
-  "id": "endpoint-87bbae32-3f22-4c2a-a744-defc565d1923",
-  "name": "shawndhawan_cce0/Qwen3.5-9B-smart-fmt-qwen3.5-9b-v3-c422586c-476edb15",
+  "id": "endpoint-a03bd871-356a-4141-a23b-e000a195d27b",
+  "name": "shawndhawan_cce0/Qwen3.5-9B-smart-fmt-qwen3.5-9b-v3-c422586c-67a8fd03",
   "model": "shawndhawan_cce0/Qwen3.5-9B-smart-fmt-qwen3.5-9b-v3-c422586c",
   "hardware": "2x_nvidia_h100_80gb_sxm",
   "display_name": "ft-eval-qwen3.5-9b-v3",
   "inactive_timeout": 10,
-  "created_at": "2026-05-15T07:57:45Z",
-  "run_id": "ft-qwen3.5-9b-v3-c1-20260515T075744Z"
+  "created_at": "2026-05-15T22:10:26.983021+00:00",
+  "run_id": "bench-qwen3.5-9b-v3"
 }
